@@ -64,6 +64,19 @@ export type AnalyticsVolumeResponse = Array<{ date: string; count: number }>;
 export type AnalyticsRatingsResponse = Array<{ rating: number; count: number; percent: number }>;
 export type AnalyticsChannelsResponse = Array<{ channel: Channel; count: number; percent: number }>;
 export type AnalyticsWorstPromptsResponse = Array<{ promptSnapshot: string; avgRating: number; uses: number }>;
+export type AnalyticsCsatByPromptResponse = Array<{
+  promptId: string;
+  promptName: string;
+  avgRating: number;
+  ratedConversations: number;
+  totalConversations: number;
+}>;
+export interface AnalyticsResolutionRateResponse {
+  total: number;
+  closed: number;
+  open: number;
+  resolutionRate: number;
+}
 
 // Config
 export interface ConfigAIResponse {

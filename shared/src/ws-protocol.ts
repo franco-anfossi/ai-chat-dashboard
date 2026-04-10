@@ -5,7 +5,8 @@ export type ClientMsg =
   | { type: 'ping' };
 
 export type ServerMsg =
-  | { type: 'chat.token'; conversationId: string; token: string }
+  | { type: 'chat.start'; conversationId: string; messageId: string }
+  | { type: 'chat.chunk'; conversationId: string; messageId: string; delta: string }
   | { type: 'chat.done'; conversationId: string; messageId: string; usage?: { tokens: number; latencyMs: number } }
   | { type: 'chat.error'; conversationId: string; error: string }
   | { type: 'conversation.created'; conversation: ConversationDTO }
