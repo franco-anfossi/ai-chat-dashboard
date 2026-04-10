@@ -1,0 +1,16 @@
+{
+  "name": "@ai-chat/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "build": "echo 'types-only package, nothing to build'",
+    "test": "echo 'no tests'"
+  }
+}
