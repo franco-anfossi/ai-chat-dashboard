@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import fastifyMetrics from 'fastify-metrics';
 import { PrismaClient } from '@prisma/client';
 import { loadConfig } from './config.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -9,6 +10,8 @@ export async function buildApp() {
   const rawPrisma = new PrismaClient({ log: ['warn', 'error'] });
 
   const app = Fastify({ logger: { level: config.logLevel } });
+
+  await app.register(fastifyMetrics, { endpoint: '/metrics' });
 
   app.get('/health', async () => ({ status: 'ok' }));
 
