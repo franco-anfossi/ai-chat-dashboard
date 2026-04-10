@@ -1,0 +1,104 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["clientExtensions"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Channel {
+  WEB
+  WHATSAPP
+  INSTAGRAM
+}
+
+enum ConvStatus {
+  OPEN
+  CLOSED
+}
+
+enum MsgRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model Organization {
+  id            String         @id @default(cuid())
+  name          String
+  slug          String         @unique
+  createdAt     DateTime       @default(now())
+  users         User[]
+  prompts       Prompt[]
+  conversations Conversation[]
+  messages      Message[]
+}
+
+model User {
+  id           String         @id @default(cuid())
+  orgId        String
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email        String         @unique
+  passwordHash String
+  name         String
+  avatarUrl    String?
+  createdAt    DateTime       @default(now())
+  conversations Conversation[]
+
+  @@index([orgId, email])
+}
+
+model Prompt {
+  id            String         @id @default(cuid())
+  orgId         String
+  org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name          String
+  systemPrompt  String
+  isDefault     Boolean        @default(false)
+  isBuiltIn     Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  conversations Conversation[]
+
+  @@index([orgId])
+}
+
+model Conversation {
+  id              String     @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  promptId        String
+  prompt          Prompt     @relation(fields: [promptId], references: [id])
+  channel         Channel    @default(WEB)
+  status          ConvStatus @default(OPEN)
+  rating          Int?
+  startedAt       DateTime   @default(now())
+  closedAt        DateTime?
+  durationSeconds Int?
+  messages        Message[]
+
+  @@index([orgId, startedAt(sort: Desc)])
+  @@index([orgId, status])
+  @@index([orgId, rating])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  role           MsgRole
+  content        String
+  promptSnapshot String?
+  tokenCount     Int?
+  latencyMs      Int?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([orgId, createdAt(sort: Desc)])
+  @@index([orgId, role])
+}
