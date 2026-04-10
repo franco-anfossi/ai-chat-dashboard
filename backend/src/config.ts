@@ -1,21 +1,25 @@
 import { z } from 'zod';
 
 const EnvSchema = z.object({
-  DATABASE_URL: z.url(),
+  DATABASE_URL: z.url().refine((v) => v.startsWith('postgres://') || v.startsWith('postgresql://'), {
+    message: 'DATABASE_URL must be a postgres:// or postgresql:// URL',
+  }),
   JWT_SECRET: z.string().min(16),
   OPENROUTER_API_KEY: z.string().min(1),
   OPENROUTER_MODEL: z.string().default('meta-llama/llama-3.2-3b-instruct:free'),
-  OPENROUTER_ENDPOINT: z.string().default('https://openrouter.ai/api/v1/chat/completions'),
+  OPENROUTER_ENDPOINT: z.url().default('https://openrouter.ai/api/v1/chat/completions'),
   PORT: z.coerce.number().int().positive().default(8080),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
+
+export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 
 export interface AppConfig {
   databaseUrl: string;
   jwtSecret: string;
   openrouter: { apiKey: string; model: string; endpoint: string };
   port: number;
-  logLevel: string;
+  logLevel: LogLevel;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): AppConfig {
