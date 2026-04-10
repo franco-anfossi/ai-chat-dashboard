@@ -93,4 +93,24 @@ d('auth routes', () => {
     });
     expect(res.statusCode).toBe(204);
   });
+
+  it('POST /api/auth/login 401s on unknown email', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: 'nobody@acme.test', password: 'password123' },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: 'invalid_credentials' });
+  });
+
+  it('POST /api/auth/login 400s on invalid body', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: 'not-an-email', password: '' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'invalid_body' });
+  });
 });

@@ -3,9 +3,11 @@ import { z } from 'zod';
 import type { LoginResponse, MeResponse } from '@ai-chat/shared';
 import type { PrismaClient } from '@prisma/client';
 import { signToken } from './jwt.js';
-import { verifyPassword } from './password.js';
+import { hashPassword, verifyPassword } from './password.js';
 import { makeRequireAuth } from './middleware.js';
 import { withOrgContext } from '../tenancy/context.js';
+
+const DUMMY_HASH_PROMISE = hashPassword('dummy-unreachable-password-for-timing-safety');
 
 const LoginBody = z.object({
   email: z.email(),
@@ -31,10 +33,13 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: Deps) {
       where: { email },
       include: { org: true },
     });
-    if (!user) return reply.code(401).send({ error: 'invalid_credentials' });
 
-    const ok = await verifyPassword(password, user.passwordHash);
-    if (!ok) return reply.code(401).send({ error: 'invalid_credentials' });
+    const hashToCheck = user?.passwordHash ?? (await DUMMY_HASH_PROMISE);
+    const ok = await verifyPassword(password, hashToCheck);
+
+    if (!user || !ok) {
+      return reply.code(401).send({ error: 'invalid_credentials' });
+    }
 
     const token = await signToken(
       { sub: user.id, orgId: user.orgId, email: user.email, name: user.name },
@@ -74,6 +79,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: Deps) {
     return body;
   });
 
+  // Stateless JWT — logout is client-side token discard; no server-side revocation.
   app.post('/api/auth/logout', { preHandler: [requireAuth] }, async (_req, reply) => {
     return reply.code(204).send();
   });
