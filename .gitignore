@@ -62,5 +62,3 @@ docker-compose.override.yml
 observability/grafana/data/
 observability/prometheus/data/
 
-# Claude / tooling
-.claude/
