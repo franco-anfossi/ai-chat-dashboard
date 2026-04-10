@@ -11,7 +11,7 @@ export async function buildApp() {
 
   const app = Fastify({ logger: { level: config.logLevel } });
 
-  await app.register(fastifyMetrics, { endpoint: '/metrics' });
+  await app.register(fastifyMetrics, { endpoint: '/metrics', clearRegisterOnInit: true });
 
   app.get('/health', async () => ({ status: 'ok' }));
 
