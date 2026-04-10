@@ -473,10 +473,11 @@ git commit -m "feat(shared): add domain, api, and ws protocol types"
     "rootDir": "src",
     "types": ["node"]
   },
-  "include": ["src"],
-  "references": [{ "path": "../shared" }]
+  "include": ["src"]
 }
 ```
+
+**Note:** No `references` block. `@ai-chat/shared` is a types-only package wired directly via source (`main: src/index.ts`); with `moduleResolution: Bundler` inherited from `tsconfig.base.json` and pnpm workspace symlinks, backend imports `@ai-chat/shared` as source without any project reference. Adding a project reference would force `shared` into composite mode, which defeats the types-only design.
 
 - [ ] **Step 3: Create `backend/src/errors.ts`**
 
@@ -511,26 +512,36 @@ if (isMain) {
 }
 ```
 
-- [ ] **Step 5: Install backend dependencies**
+- [ ] **Step 5: Allow native postinstall scripts (pnpm 10)**
+
+pnpm 10 blocks postinstall scripts by default for security. `argon2`, `@prisma/client`, `@prisma/engines`, `prisma`, and `esbuild` need theirs to build native binaries / engines. Add to the root `package.json`:
+
+```json
+  "pnpm": {
+    "onlyBuiltDependencies": ["@prisma/client", "@prisma/engines", "argon2", "esbuild", "prisma"]
+  }
+```
+
+- [ ] **Step 6: Install backend dependencies**
 
 Run: `pnpm install`
 Expected: resolves and installs. Node `argon2` compiles a native binary — on some systems this needs `build-essential` / Xcode CLT. If it fails, document the fix in the README later.
 
-- [ ] **Step 6: Type-check backend**
+- [ ] **Step 7: Type-check backend**
 
 Run: `pnpm --filter @ai-chat/backend lint`
 Expected: exit 0, no errors.
 
-- [ ] **Step 7: Boot it once to confirm the health route works**
+- [ ] **Step 8: Boot it once to confirm the health route works**
 
 Run: `PORT=8081 pnpm --filter @ai-chat/backend dev &` then `curl -s localhost:8081/health`
 Expected: `{"status":"ok"}`.
 Kill with: `kill %1` (or `pkill -f 'tsx watch'`).
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
-git add backend/package.json backend/tsconfig.json backend/src/server.ts backend/src/errors.ts pnpm-lock.yaml
+git add package.json backend/package.json backend/tsconfig.json backend/src/server.ts backend/src/errors.ts pnpm-lock.yaml
 git commit -m "feat(backend): bootstrap fastify server with /health"
 ```
 
