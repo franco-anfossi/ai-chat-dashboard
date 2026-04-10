@@ -14,7 +14,7 @@ describe('orgContext', () => {
 });
 
 describe('buildTenancyExtension', () => {
-  it('injects orgId into where clauses for tenant-scoped models', () => {
+  it('injects orgId into where clauses for tenant-scoped models', async () => {
     const captured: any[] = [];
     const ext = buildTenancyExtension();
     const fakeQuery = async (args: any) => {
@@ -22,7 +22,7 @@ describe('buildTenancyExtension', () => {
       return [];
     };
 
-    withOrgContext('org_acme', async () => {
+    await withOrgContext('org_acme', async () => {
       await ext.query.$allModels.findMany({
         model: 'Conversation',
         operation: 'findMany',
@@ -34,7 +34,7 @@ describe('buildTenancyExtension', () => {
     expect(captured[0].where).toEqual({ status: 'OPEN', orgId: 'org_acme' });
   });
 
-  it('does not inject for non-tenant models (Organization)', () => {
+  it('does not inject for non-tenant models (Organization)', async () => {
     const captured: any[] = [];
     const ext = buildTenancyExtension();
     const fakeQuery = async (args: any) => {
@@ -42,7 +42,7 @@ describe('buildTenancyExtension', () => {
       return [];
     };
 
-    withOrgContext('org_acme', async () => {
+    await withOrgContext('org_acme', async () => {
       await ext.query.$allModels.findMany({
         model: 'Organization',
         operation: 'findMany',
@@ -64,5 +64,51 @@ describe('buildTenancyExtension', () => {
         query: async () => [],
       })
     ).rejects.toThrow(/org context/);
+  });
+
+  it('rejects findUnique on tenant-scoped models', async () => {
+    const ext = buildTenancyExtension();
+    await expect(
+      withOrgContext('org_acme', () =>
+        ext.query.$allModels.findUnique({
+          model: 'Conversation',
+          operation: 'findUnique',
+          args: { where: { id: 'x' } },
+          query: async () => null,
+        }),
+      ),
+    ).rejects.toThrow(/findFirst/);
+  });
+
+  it('allows findUnique on non-tenant models (Organization)', async () => {
+    const captured: any[] = [];
+    const ext = buildTenancyExtension();
+    await ext.query.$allModels.findUnique({
+      model: 'Organization',
+      operation: 'findUnique',
+      args: { where: { slug: 'acme' } },
+      query: async (args: any) => {
+        captured.push(args);
+        return null;
+      },
+    });
+    expect(captured[0].where).toEqual({ slug: 'acme' });
+  });
+
+  it('injects orgId for findFirstOrThrow', async () => {
+    const captured: any[] = [];
+    const ext = buildTenancyExtension();
+    await withOrgContext('org_acme', () =>
+      ext.query.$allModels.findFirstOrThrow({
+        model: 'User',
+        operation: 'findFirstOrThrow',
+        args: { where: { email: 'a@b.c' } },
+        query: async (args: any) => {
+          captured.push(args);
+          return {};
+        },
+      }),
+    );
+    expect(captured[0].where).toEqual({ email: 'a@b.c', orgId: 'org_acme' });
   });
 });
