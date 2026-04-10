@@ -1,14 +1,25 @@
 import Fastify from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import { loadConfig } from './config.js';
+import { registerAuthRoutes } from './auth/routes.js';
 
 export async function buildApp() {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+  const config = loadConfig();
+  const rawPrisma = new PrismaClient({ log: ['warn', 'error'] });
+
+  const app = Fastify({ logger: { level: config.logLevel } });
 
   app.get('/health', async () => ({ status: 'ok' }));
+
+  await registerAuthRoutes(app, { prisma: rawPrisma, jwtSecret: config.jwtSecret });
+
+  app.addHook('onClose', async () => {
+    await rawPrisma.$disconnect();
+  });
 
   return app;
 }
 
-// Boot only when run directly, not when imported by tests
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
   const app = await buildApp();
