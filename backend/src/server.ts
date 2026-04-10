@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { loadConfig } from './config.js';
 import { registerAuthRoutes } from './auth/routes.js';
+import { registerWsServer } from './ws/server.js';
 
 export async function buildApp() {
   const config = loadConfig();
@@ -12,6 +13,7 @@ export async function buildApp() {
   app.get('/health', async () => ({ status: 'ok' }));
 
   await registerAuthRoutes(app, { prisma: rawPrisma, jwtSecret: config.jwtSecret });
+  await registerWsServer(app, { jwtSecret: config.jwtSecret });
 
   app.addHook('onClose', async () => {
     await rawPrisma.$disconnect();

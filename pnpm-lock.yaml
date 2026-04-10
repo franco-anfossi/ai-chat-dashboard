@@ -66,6 +66,9 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.4(@types/node@24.12.2)(jiti@2.6.1)(tsx@4.21.0)
+      ws:
+        specifier: ^8.20.0
+        version: 8.20.0
 
   shared: {}
 
