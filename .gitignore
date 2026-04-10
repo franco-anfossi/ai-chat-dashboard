@@ -1,0 +1,66 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+
+# Frontend (Vite)
+frontend/dist/
+frontend/.vite/
+
+# Backend (Prisma generated client)
+backend/prisma/generated/
+backend/node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+
+# Testing
+coverage/
+.nyc_output/
+
+# Docker
+# (keep compose files, but ignore local overrides)
+docker-compose.override.yml
+
+# Terraform (sub-project 7)
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+*.tfvars
+!*.tfvars.example
+
+# Grafana / Prometheus local data
+observability/grafana/data/
+observability/prometheus/data/
+
+# Claude / tooling
+.claude/
