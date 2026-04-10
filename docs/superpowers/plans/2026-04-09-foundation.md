@@ -64,13 +64,11 @@ Files this plan creates, grouped by responsibility. Every path is exact.
 - `frontend/tsconfig.json` — extends base
 - `frontend/tsconfig.node.json` — for vite.config.ts
 - `frontend/Dockerfile` — dev target only
-- `frontend/vite.config.ts` — React plugin + dev server proxy to backend
-- `frontend/tailwind.config.ts`
-- `frontend/postcss.config.js`
+- `frontend/vite.config.ts` — React plugin + `@tailwindcss/vite` + dev server proxy to backend
 - `frontend/index.html`
 - `frontend/src/main.tsx` — React root
 - `frontend/src/App.tsx` — empty app that imports a shared type, for wiring verification
-- `frontend/src/styles/globals.css` — Tailwind base
+- `frontend/src/styles/globals.css` — Tailwind v4 `@import "tailwindcss"` + CSS-first config
 
 **Observability (minimal stubs — real dashboards land in sub-project 6)**
 - `observability/prometheus/prometheus.yml` — scrape backend:8080
@@ -266,6 +264,7 @@ export interface PromptDTO {
   systemPrompt: string;
   isDefault: boolean;
   isBuiltIn: boolean;
+  createdAt: string;
 }
 
 export interface ConversationDTO {
@@ -285,6 +284,7 @@ export interface MessageDTO {
   conversationId: string;
   role: MsgRole;
   content: string;
+  promptSnapshot?: string | null;
   createdAt: string;
   tokenCount: number | null;
   latencyMs: number | null;
@@ -338,7 +338,7 @@ export interface ConversationDetailResponse {
 }
 
 export interface RateConversationRequest {
-  rating: number;
+  rating: 1 | 2 | 3 | 4 | 5;
 }
 export type RateConversationResponse = ConversationDTO;
 
@@ -359,7 +359,7 @@ export interface AnalyticsSummaryResponse {
 export type AnalyticsVolumeResponse = Array<{ date: string; count: number }>;
 export type AnalyticsRatingsResponse = Array<{ rating: number; count: number; percent: number }>;
 export type AnalyticsChannelsResponse = Array<{ channel: Channel; count: number; percent: number }>;
-export type AnalyticsWorstPromptsResponse = Array<{ promptText: string; avgRating: number; uses: number }>;
+export type AnalyticsWorstPromptsResponse = Array<{ promptSnapshot: string; avgRating: number; uses: number }>;
 
 // Config
 export interface ConfigAIResponse {
