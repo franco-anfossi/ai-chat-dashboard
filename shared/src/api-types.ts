@@ -42,7 +42,7 @@ export interface ConversationDetailResponse {
 }
 
 export interface RateConversationRequest {
-  rating: number;
+  rating: 1 | 2 | 3 | 4 | 5;
 }
 export type RateConversationResponse = ConversationDTO;
 
@@ -63,7 +63,7 @@ export interface AnalyticsSummaryResponse {
 export type AnalyticsVolumeResponse = Array<{ date: string; count: number }>;
 export type AnalyticsRatingsResponse = Array<{ rating: number; count: number; percent: number }>;
 export type AnalyticsChannelsResponse = Array<{ channel: Channel; count: number; percent: number }>;
-export type AnalyticsWorstPromptsResponse = Array<{ promptText: string; avgRating: number; uses: number }>;
+export type AnalyticsWorstPromptsResponse = Array<{ promptSnapshot: string; avgRating: number; uses: number }>;
 
 // Config
 export interface ConfigAIResponse {

@@ -23,6 +23,7 @@ export interface PromptDTO {
   systemPrompt: string;
   isDefault: boolean;
   isBuiltIn: boolean;
+  createdAt: string;
 }
 
 export interface ConversationDTO {
@@ -42,6 +43,7 @@ export interface MessageDTO {
   conversationId: string;
   role: MsgRole;
   content: string;
+  promptSnapshot?: string | null;
   createdAt: string;
   tokenCount: number | null;
   latencyMs: number | null;
