@@ -15,5 +15,8 @@
   "devDependencies": {
     "typescript": "^5.7.0",
     "prettier": "^3.4.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@prisma/client", "@prisma/engines", "argon2", "esbuild", "prisma"]
   }
 }
