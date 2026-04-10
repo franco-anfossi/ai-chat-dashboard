@@ -1,0 +1,106 @@
+# AI Chat Dashboard
+
+Multi-tenant AI chat dashboard — technical test. Full spec lives in [`instructions-test.md`](./instructions-test.md). The architecture and decisions are documented in [`docs/superpowers/specs/2026-04-09-foundation-design.md`](./docs/superpowers/specs/2026-04-09-foundation-design.md).
+
+## Current status
+
+**Sub-project 1 of 7 (Foundation & Contracts) — in progress.**
+What works today: monorepo, Postgres via Prisma with multi-tenant client extension, `POST /api/auth/login` + `GET /api/auth/me`, WebSocket handshake with JWT auth + ping/pong echo, seed data for two organizations, docker-compose stack for local dev.
+
+## Prerequisites
+
+- Docker + Docker Compose
+- Node 24 and pnpm 10 (only needed if running services outside Docker)
+
+## Setup
+
+```bash
+git clone <repo>
+cd ai-chat-dashboard
+cp .env.example .env
+# Edit .env and set OPENROUTER_API_KEY (any value works for Foundation)
+
+docker compose up -d
+docker compose exec backend pnpm --filter @ai-chat/backend exec prisma migrate deploy
+docker compose exec backend pnpm --filter @ai-chat/backend exec tsx prisma/seed.ts
+```
+
+## Reachable services
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend API | http://localhost:8080 |
+| Backend `/metrics` | http://localhost:8080/metrics |
+| Grafana | http://localhost:3000 (anonymous Viewer) |
+| Prometheus | http://localhost:9090 |
+| Postgres | `postgresql://postgres:postgres@localhost:5433/ai_chat` |
+
+> Postgres is published on host port `5433` to avoid collisions with a local Postgres on `5432`. Inside the compose network the service still listens on `5432`.
+
+## Seed credentials
+
+All users have password `password123`.
+
+- `analyst@acme.test` / `ops@acme.test` — Acme Corp
+- `analyst@globex.test` / `ops@globex.test` — Globex Inc
+
+## Try it
+
+```bash
+curl -X POST localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"analyst@acme.test","password":"password123"}'
+```
+
+Copy the `token` from the response and call `/api/auth/me`:
+
+```bash
+TOKEN=<paste>
+curl localhost:8080/api/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
+## Running tests
+
+Unit tests run anywhere:
+
+```bash
+pnpm --filter @ai-chat/backend test
+```
+
+Integration tests need a Postgres instance. The easiest path is the compose stack:
+
+```bash
+docker compose up -d postgres
+DATABASE_URL=postgresql://postgres:postgres@localhost:5433/ai_chat \
+  JWT_SECRET=$(printf 'x%.0s' {1..32}) \
+  OPENROUTER_API_KEY=fake \
+  pnpm --filter @ai-chat/backend test
+```
+
+## Architecture decisions
+
+See [the Foundation design doc](./docs/superpowers/specs/2026-04-09-foundation-design.md) for the full rationale. Quick summary:
+
+- **Multi-tenancy:** shared schema with `org_id` on every tenant-owned row, enforced by a Prisma client extension reading `orgId` from async-local storage. Isolation is a single chokepoint (`backend/src/tenancy/extension.ts`) verified by integration tests.
+- **Monorepo:** pnpm workspaces — `shared/` (types only), `backend/` (Fastify + Prisma), `frontend/` (Vite + React).
+- **Auth:** HS256 JWT, access-only (24h), argon2id passwords. Token travels as `Authorization: Bearer` on REST and as `?token=` query param on the WS upgrade.
+- **Streaming:** single multiplexed WebSocket connection per client, discriminated-union protocol typed in `@ai-chat/shared`. Chat streaming itself lands in sub-project 2.
+- **Deployment target:** Northflank free tier via Terraform, with the frontend bundled into the backend image as static assets (single service slot). Infra lands in sub-project 7.
+- **Observability:** Prometheus + Grafana in docker-compose, dashboard provisioning lands in sub-project 6. Observability is local-only per the spec's literal reading.
+
+## Out of scope for Foundation
+
+- Chat streaming, analytics queries, frontend feature views, Prometheus custom metrics + Grafana dashboards, Terraform, CI pipeline, signup flow.
+
+## Repository layout
+
+```
+.
+├── backend/        @ai-chat/backend  (Fastify + Prisma + ws)
+├── frontend/       @ai-chat/frontend (Vite + React + Tailwind)
+├── shared/         @ai-chat/shared   (TS types, zero runtime)
+├── observability/  prometheus + grafana config
+├── docs/           design specs + implementation plans
+└── docker-compose.yml
+```
