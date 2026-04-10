@@ -22,10 +22,10 @@ The test is decomposed into 7 sub-projects. Subsequent sub-projects (backend cha
 
 | Layer | Choice | Rationale |
 |---|---|---|
-| Backend | Node 20 + TypeScript + Fastify + Prisma + `ws` | Shared language with frontend. Fastify's `fastify-metrics` satisfies two Prometheus metrics out-of-the-box. Prisma middleware/extensions are the cleanest home for multi-tenant scoping. |
-| Database | PostgreSQL 16 | Required by spec. Single shared schema with `org_id` per row. |
+| Backend | Node 24 + TypeScript 5.7 + Fastify 5 + Prisma 6 + `ws` | Shared language with frontend. Fastify's `fastify-metrics` satisfies two Prometheus metrics out-of-the-box. Prisma middleware/extensions are the cleanest home for multi-tenant scoping. |
+| Database | PostgreSQL 17 | Required by spec. Single shared schema with `org_id` per row. |
 | AI provider | OpenRouter (free models) | OpenAI-compatible API, streaming support, genuinely free tier, provider-swappable. |
-| Frontend | Vite + React + TS + React Router + TanStack Query + Tailwind + shadcn/ui | Vite over Next.js because this is an authenticated SPA with no SEO needs. shadcn matches the mockup aesthetic. |
+| Frontend | Vite 6 + React 19 + TS 5.7 + React Router + TanStack Query + Tailwind 4 + shadcn/ui | Vite over Next.js because this is an authenticated SPA with no SEO needs. shadcn matches the mockup aesthetic. |
 | Shared | pnpm workspace package `@ai-chat/shared`, types-only | Zero runtime code means no build-order issues; types flow both directions. |
 | IaaS (prod) | Northflank Developer Sandbox (free tier) | Real free tier (2 services + 1 addon + 2 jobs), official Terraform provider, Docker-native. |
 | Observability | Prometheus + Grafana via docker-compose, **local only** | Strict spec reading — spec references `localhost:3000` and `docker-compose up`. Prod observability deliberately out of scope. |
