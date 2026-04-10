@@ -1,0 +1,19 @@
+{
+  "name": "ai-chat-dashboard",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "docker compose up",
+    "dev:backend": "pnpm --filter @ai-chat/backend dev",
+    "dev:frontend": "pnpm --filter @ai-chat/frontend dev",
+    "db:migrate": "pnpm --filter @ai-chat/backend exec prisma migrate deploy",
+    "db:seed": "pnpm --filter @ai-chat/backend exec tsx prisma/seed.ts",
+    "lint": "pnpm -r lint",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "prettier": "^3.4.0"
+  }
+}
