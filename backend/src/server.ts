@@ -8,6 +8,7 @@ import { createWsHub } from './ws/hub.js';
 import { makeOpenRouterClient, type StreamChatCompletion } from './ai/openrouter.js';
 import { buildAiMetrics } from './metrics/ai.js';
 import { registerAnalyticsRoutes } from './analytics/routes.js';
+import { registerConversationRoutes } from './conversations/routes.js';
 import { buildRawPrisma, buildScopedPrisma } from './db.js';
 
 export interface BuildAppOverrides {
@@ -32,6 +33,11 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
 
   await registerAuthRoutes(app, { prisma: rawPrisma, jwtSecret: config.jwtSecret });
   await registerAnalyticsRoutes(app, { prisma: scopedPrisma, jwtSecret: config.jwtSecret });
+  await registerConversationRoutes(app, {
+    prisma: scopedPrisma,
+    jwtSecret: config.jwtSecret,
+    hub,
+  });
 
   const streamChatCompletion =
     overrides.streamChatCompletion ??
