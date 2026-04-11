@@ -5,6 +5,8 @@ import type {
   AnalyticsRatingsResponse,
   AnalyticsChannelsResponse,
   AnalyticsWorstPromptsResponse,
+  AnalyticsCsatByPromptResponse,
+  AnalyticsResolutionRateResponse,
   Channel,
 } from '@ai-chat/shared';
 import { startOfUtcDay, startOfUtcIsoWeek, startOfUtcMonth } from './time.js';
@@ -156,4 +158,50 @@ export async function getWorstPrompts(
     avgRating: r.avgRating,
     uses: Number(r.uses),
   }));
+}
+
+export async function getCsatByPrompt(
+  prisma: AnyPrisma,
+): Promise<AnalyticsCsatByPromptResponse> {
+  const orgId = getCurrentOrgId();
+  if (!orgId) throw new Error('Missing org context for getCsatByPrompt');
+
+  const rows = (await (prisma as any).$queryRaw`
+    SELECT p.id AS "promptId",
+           p.name AS "promptName",
+           COALESCE(AVG(c.rating) FILTER (WHERE c.rating IS NOT NULL), 0)::float AS "avgRating",
+           COUNT(*) FILTER (WHERE c.rating IS NOT NULL)::bigint AS "ratedConversations",
+           COUNT(c.id)::bigint AS "totalConversations"
+    FROM "Prompt" p
+    LEFT JOIN "Conversation" c ON c."promptId" = p.id AND c."orgId" = ${orgId}
+    WHERE p."orgId" = ${orgId}
+    GROUP BY p.id, p.name
+    ORDER BY "avgRating" DESC, "ratedConversations" DESC
+  `) as Array<{
+    promptId: string;
+    promptName: string;
+    avgRating: number;
+    ratedConversations: bigint;
+    totalConversations: bigint;
+  }>;
+
+  return rows.map((r) => ({
+    promptId: r.promptId,
+    promptName: r.promptName,
+    avgRating: r.avgRating,
+    ratedConversations: Number(r.ratedConversations),
+    totalConversations: Number(r.totalConversations),
+  }));
+}
+
+export async function getResolutionRate(
+  prisma: AnyPrisma,
+): Promise<AnalyticsResolutionRateResponse> {
+  const [total, closed] = await Promise.all([
+    (prisma as any).conversation.count({}),
+    (prisma as any).conversation.count({ where: { status: 'CLOSED' } }),
+  ]);
+  const open = total - closed;
+  const resolutionRate = total === 0 ? 0 : closed / total;
+  return { total, closed, open, resolutionRate };
 }

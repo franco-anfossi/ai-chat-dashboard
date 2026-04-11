@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildScopedPrisma } from '../db.js';
 import { withOrgContext } from '../tenancy/context.js';
 import { hasDatabase, resetDb } from './helpers.js';
-import { getSummary, getVolume, getRatings, getChannels, getWorstPrompts } from '../analytics/queries.js';
+import { getSummary, getVolume, getRatings, getChannels, getWorstPrompts, getCsatByPrompt, getResolutionRate } from '../analytics/queries.js';
 
 const d = hasDatabase ? describe : describe.skip;
 
@@ -259,6 +259,54 @@ d('analytics queries', () => {
       } finally {
         await raw.message.deleteMany({ where: { conversationId: { in: longConvs.map((c) => c.id) } } });
         await raw.conversation.deleteMany({ where: { id: { in: longConvs.map((c) => c.id) } } });
+      }
+    });
+  });
+
+  describe('getCsatByPrompt', () => {
+    it('returns one row per prompt with avgRating computed across rated conversations', async () => {
+      const result = await withOrgContext(acmeId, () => getCsatByPrompt(scoped));
+      expect(result.length).toBeGreaterThanOrEqual(1);
+      const pro = result.find((r) => r.promptId === promptId);
+      expect(pro).toBeDefined();
+      expect(pro!.promptName).toBe('Pro');
+      expect(pro!.totalConversations).toBeGreaterThanOrEqual(5);
+      expect(pro!.ratedConversations).toBeGreaterThanOrEqual(4);
+      expect(pro!.avgRating).toBeGreaterThan(0);
+    });
+
+    it('includes zero-use prompts with avgRating 0', async () => {
+      const extra = await raw.prompt.create({
+        data: { orgId: acmeId, name: 'Unused', systemPrompt: 'x', isBuiltIn: false },
+      });
+      try {
+        const result = await withOrgContext(acmeId, () => getCsatByPrompt(scoped));
+        const row = result.find((r) => r.promptId === extra.id);
+        expect(row).toBeDefined();
+        expect(row!.totalConversations).toBe(0);
+        expect(row!.ratedConversations).toBe(0);
+        expect(row!.avgRating).toBe(0);
+      } finally {
+        await raw.prompt.delete({ where: { id: extra.id } });
+      }
+    });
+  });
+
+  describe('getResolutionRate', () => {
+    it('returns total, closed, open, resolutionRate for the fixture', async () => {
+      const result = await withOrgContext(acmeId, () => getResolutionRate(scoped));
+      expect(result.total).toBeGreaterThanOrEqual(5);
+      expect(result.closed + result.open).toBe(result.total);
+      expect(result.resolutionRate).toBeCloseTo(result.closed / result.total, 5);
+    });
+
+    it('returns zero rate on an empty org', async () => {
+      const empty = await raw.organization.create({ data: { name: 'E2', slug: 'e2' } });
+      try {
+        const result = await withOrgContext(empty.id, () => getResolutionRate(scoped));
+        expect(result).toEqual({ total: 0, closed: 0, open: 0, resolutionRate: 0 });
+      } finally {
+        await raw.organization.delete({ where: { id: empty.id } });
       }
     });
   });
