@@ -10,6 +10,7 @@ import { buildAiMetrics } from './metrics/ai.js';
 import { registerAnalyticsRoutes } from './analytics/routes.js';
 import { registerConversationRoutes } from './conversations/routes.js';
 import { registerPromptRoutes } from './prompts/routes.js';
+import { registerConfigRoutes } from './config/routes.js';
 import { buildRawPrisma, buildScopedPrisma } from './db.js';
 
 export interface BuildAppOverrides {
@@ -40,6 +41,7 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
     hub,
   });
   await registerPromptRoutes(app, { prisma: scopedPrisma, jwtSecret: config.jwtSecret });
+  await registerConfigRoutes(app, { config, jwtSecret: config.jwtSecret });
 
   const streamChatCompletion =
     overrides.streamChatCompletion ??
