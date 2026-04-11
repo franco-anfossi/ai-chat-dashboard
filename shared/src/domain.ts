@@ -36,6 +36,8 @@ export interface ConversationDTO {
   startedAt: string;
   closedAt: string | null;
   durationSeconds: number | null;
+  user: { id: string; name: string };
+  messageCount: number;
 }
 
 export interface MessageDTO {
