@@ -82,6 +82,12 @@ d('metrics exposition', () => {
     // Open a WS connection, send one chat.send, wait for chat.done or chat.error
     await new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
       ws.on('open', () => {
         ws.send(JSON.stringify({ type: 'chat.send', conversationId: conv.id, content: 'hello' }));
       });
@@ -89,11 +95,15 @@ d('metrics exposition', () => {
         const msg = JSON.parse(raw.toString());
         if (msg.type === 'chat.done' || msg.type === 'chat.error') {
           ws.close();
-          resolve();
+          done();
         }
       });
-      ws.on('error', reject);
-      ws.on('close', () => resolve());
+      ws.on('error', (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      });
+      ws.on('close', done);
     });
   }, 30_000);
 

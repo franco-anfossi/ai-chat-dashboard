@@ -26,7 +26,7 @@ export function buildAiMetrics(): AiMetrics {
     (register.getSingleMetric(histName) as Histogram<string> | undefined) ??
     new Histogram({
       name: histName,
-      help: 'Duration of upstream AI provider requests, in seconds',
+      help: 'Wall-clock duration of a chat turn in seconds — measured from before user-message persist through assistant-message persist, so it includes DB round-trips on both sides of the upstream AI call, not just the upstream latency.',
       labelNames: ['outcome'] as const,
       buckets: [0.1, 0.25, 0.5, 1, 2, 5, 10, 20],
     });
@@ -42,7 +42,7 @@ export function buildAiMetrics(): AiMetrics {
     (register.getSingleMetric(tokensName) as Counter<string> | undefined) ??
     new Counter({
       name: tokensName,
-      help: 'Total tokens streamed from the upstream AI provider to clients',
+      help: 'SSE delta events forwarded from the upstream AI provider to clients. Note: OpenRouter deltas are sub-word chunks, not tokenizer tokens — use the per-message tokenCount (persisted on assistant rows) for exact token accounting.',
     });
 
   const messagesCounter =
