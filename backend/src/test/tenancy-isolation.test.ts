@@ -2,6 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { hasDatabase, makeRawPrisma, makeScopedPrisma, resetDb } from './helpers.js';
 import { withOrgContext } from '../tenancy/context.js';
+import {
+  getSummary,
+  getVolume,
+  getRatings,
+  getChannels,
+  getWorstPrompts,
+  getCsatByPrompt,
+  getResolutionRate,
+} from '../analytics/queries.js';
 
 const d = hasDatabase ? describe : describe.skip;
 
@@ -112,5 +121,47 @@ d('tenancy isolation (real DB)', () => {
     expect(remaining).toHaveLength(1);
     expect(remaining[0]!.orgId).toBe(acmeId);
     expect(remaining[0]!.content).toBe('acme msg');
+  });
+
+  it('analytics queries only return Acme data when scoped to Acme', async () => {
+    // Make Acme and Globex meaningfully different so leaks are visible.
+    await raw.conversation.updateMany({
+      where: { orgId: acmeId },
+      data: { rating: 5, status: 'CLOSED', channel: 'WEB' },
+    });
+    await raw.conversation.updateMany({
+      where: { orgId: globexId },
+      data: { rating: 1, status: 'CLOSED', channel: 'WHATSAPP' },
+    });
+
+    await withOrgContext(acmeId, async () => {
+      const summary = await getSummary(scoped);
+      expect(summary.totals.month).toBe(1);
+      expect(summary.satisfactionRate).toBe(1); // only the 5-star Acme conv counts
+
+      const ratings = await getRatings(scoped);
+      expect(ratings.find((r) => r.rating === 5)!.count).toBe(1);
+      expect(ratings.find((r) => r.rating === 1)!.count).toBe(0); // Globex's 1-star must not leak
+
+      const channels = await getChannels(scoped);
+      expect(channels.find((c) => c.channel === 'WEB')!.count).toBe(1);
+      expect(channels.find((c) => c.channel === 'WHATSAPP')!.count).toBe(0);
+
+      const volume = await getVolume(scoped, 30);
+      const total = volume.reduce((s, r) => s + r.count, 0);
+      expect(total).toBe(1);
+
+      const resolution = await getResolutionRate(scoped);
+      expect(resolution.total).toBe(1);
+
+      const csat = await getCsatByPrompt(scoped);
+      expect(csat).toHaveLength(1);
+      expect(csat[0]!.promptName).toBe('acme prompt');
+
+      const worst = await getWorstPrompts(scoped);
+      // Fixture has only 1 conv per org so HAVING uses>=2 is unsatisfied; the important
+      // thing is that the query runs scoped without leaking Globex rows.
+      expect(Array.isArray(worst)).toBe(true);
+    });
   });
 });
