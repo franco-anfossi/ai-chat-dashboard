@@ -1,6 +1,7 @@
 // backend/src/server.ts
 import Fastify from 'fastify';
 import fastifyMetrics from 'fastify-metrics';
+import { Counter, register } from 'prom-client';
 import { loadConfig } from './config.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerWsServer } from './ws/server.js';
@@ -30,6 +31,19 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
   await app.register(fastifyMetrics, { endpoint: '/metrics', clearRegisterOnInit: true });
   const metrics = buildAiMetrics();
   const hub = createWsHub();
+
+  const httpRequestsTotal =
+    (register.getSingleMetric('http_requests_total') as Counter<string> | undefined) ??
+    new Counter({
+      name: 'http_requests_total',
+      help: 'Total HTTP requests received, labeled by method, route, and status code',
+      labelNames: ['method', 'path', 'status_code'] as const,
+    });
+
+  app.addHook('onResponse', async (req, reply) => {
+    const path = (req as any).routeOptions?.url ?? req.url ?? 'unknown';
+    httpRequestsTotal.labels(req.method, path, String(reply.statusCode)).inc();
+  });
 
   app.get('/health', async () => ({ status: 'ok' }));
 
