@@ -1,0 +1,12 @@
+render_owner_id   = "tea-xxxxxxxxxxxxxxxxxxxx"
+github_repo_url   = "https://github.com/<you>/ai-chat-dashboard"
+branch            = "develop"
+project_name      = "ai-chat"
+region            = "oregon"
+
+# Secrets — prefer setting these via env vars instead:
+#   export TF_VAR_jwt_secret=$(openssl rand -base64 48)
+#   export TF_VAR_openrouter_api_key=sk-or-v1-...
+jwt_secret         = "change-me-at-least-32-chars-xxxxxxxxxxxxxxxx"
+openrouter_api_key = "sk-or-v1-replace"
+openrouter_model   = "openai/gpt-oss-120b:free"
