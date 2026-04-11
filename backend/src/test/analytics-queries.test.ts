@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildScopedPrisma } from '../db.js';
 import { withOrgContext } from '../tenancy/context.js';
 import { hasDatabase, resetDb } from './helpers.js';
-import { getSummary } from '../analytics/queries.js';
+import { getSummary, getVolume } from '../analytics/queries.js';
 
 const d = hasDatabase ? describe : describe.skip;
 
@@ -115,6 +115,31 @@ d('analytics queries', () => {
       expect(result.satisfactionRate).toBe(0);
       expect(result.avgResponseTimeSeconds).toBe(0);
       await raw.organization.delete({ where: { id: empty.id } });
+    });
+  });
+
+  describe('getVolume', () => {
+    it('returns 30 days ending today with zero-fill', async () => {
+      const result = await withOrgContext(acmeId, () => getVolume(scoped, 30, NOW));
+      expect(result).toHaveLength(30);
+      for (const row of result) {
+        expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(typeof row.count).toBe('number');
+      }
+      // Last entry is today
+      expect(result[result.length - 1]!.date).toBe('2026-04-08');
+      // Fixture has 1 conv "today" (2026-04-08) and 1 "2 days ago" (2026-04-06)
+      expect(result.find((r) => r.date === '2026-04-08')!.count).toBe(1);
+      expect(result.find((r) => r.date === '2026-04-06')!.count).toBe(1);
+      // A day with no conversations
+      expect(result.find((r) => r.date === '2026-04-07')!.count).toBe(0);
+      // Sanity: 5d ago (2026-04-03) has 1
+      expect(result.find((r) => r.date === '2026-04-03')!.count).toBe(1);
+    });
+
+    it('honors a custom days window', async () => {
+      const result = await withOrgContext(acmeId, () => getVolume(scoped, 7, NOW));
+      expect(result).toHaveLength(7);
     });
   });
 });
