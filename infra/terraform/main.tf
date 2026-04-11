@@ -2,11 +2,14 @@ locals {
   backend_name  = "${var.project_name}-backend"
   frontend_name = "${var.project_name}-frontend"
 
-  # Render assigns hostnames as <service-name>.onrender.com — compute both URLs up front
-  # so we can break the circular CORS/API dependency between backend and frontend.
-  backend_url  = "https://${local.backend_name}.onrender.com"
-  frontend_url = "https://${local.frontend_name}.onrender.com"
-  backend_ws   = "wss://${local.backend_name}.onrender.com/ws"
+  # Render appends a random suffix when the bare service name collides with another
+  # tenant's deployment, so we can't compute hostnames from the service names alone.
+  # We also can't read `.url` computed attributes from the other resource without
+  # creating a Terraform cycle (backend CORS → frontend url, frontend API → backend url).
+  # The pragmatic fix: hardcode the suffixes Render assigned on first apply.
+  backend_url  = var.backend_url_override != "" ? var.backend_url_override : "https://${local.backend_name}.onrender.com"
+  frontend_url = var.frontend_url_override != "" ? var.frontend_url_override : "https://${local.frontend_name}.onrender.com"
+  backend_ws   = "${replace(local.backend_url, "https://", "wss://")}/ws"
 }
 
 # ---- managed postgres ----
@@ -51,10 +54,13 @@ resource "render_web_service" "backend" {
 
 # ---- frontend: Vite static site ----
 resource "render_static_site" "frontend" {
-  name          = local.frontend_name
-  repo_url      = var.github_repo_url
-  branch        = var.branch
-  build_command = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @ai-chat/frontend build"
+  name     = local.frontend_name
+  repo_url = var.github_repo_url
+  branch   = var.branch
+  # Render sets NODE_ENV=production, which makes pnpm skip devDependencies — and Vite
+  # itself is a devDependency. Override it just for the install step so tsc can find
+  # `vite/client` types at typecheck time.
+  build_command = "corepack enable && NODE_ENV=development pnpm install --frozen-lockfile && pnpm --filter @ai-chat/frontend build"
   publish_path  = "./frontend/dist"
 
   env_vars = {

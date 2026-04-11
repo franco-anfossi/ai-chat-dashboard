@@ -45,3 +45,20 @@ variable "openrouter_model" {
   type        = string
   default     = "openai/gpt-oss-120b:free"
 }
+
+# ---- URL overrides for the Render-assigned suffixes ----
+# Render appends a random suffix (e.g. `-761t`) when the bare service name collides
+# with another tenant's existing deployment. After the first apply, look up the real
+# URLs in the Render dashboard and set these so CORS and VITE_API_URL stay in sync.
+
+variable "backend_url_override" {
+  description = "Full https URL of the deployed backend, e.g. https://ai-chat-backend-761t.onrender.com. Leave empty to compute from service name."
+  type        = string
+  default     = ""
+}
+
+variable "frontend_url_override" {
+  description = "Full https URL of the deployed frontend, e.g. https://ai-chat-frontend-bbto.onrender.com. Leave empty to compute from service name."
+  type        = string
+  default     = ""
+}
