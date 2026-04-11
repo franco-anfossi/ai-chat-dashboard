@@ -197,11 +197,11 @@ export async function rateConversation(
 ): Promise<ConversationDTO | null> {
   const existing = await prisma.conversation.findFirst({ where: { id } });
   if (!existing) return null;
-  const closedAt = new Date();
-  const durationSeconds = Math.max(
-    0,
-    Math.round((closedAt.getTime() - existing.startedAt.getTime()) / 1000),
-  );
+  const alreadyClosed = existing.status === 'CLOSED';
+  const closedAt = alreadyClosed ? existing.closedAt ?? new Date() : new Date();
+  const durationSeconds = alreadyClosed
+    ? existing.durationSeconds ?? 0
+    : Math.max(0, Math.round((closedAt.getTime() - existing.startedAt.getTime()) / 1000));
   const row = await prisma.conversation.update({
     where: { id },
     data: { rating, status: 'CLOSED', closedAt, durationSeconds },
