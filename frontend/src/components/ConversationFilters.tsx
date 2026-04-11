@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { format } from 'date-fns';
+import { endOfDay, format, startOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { CalendarIcon, X } from 'lucide-react';
 import type { ListConversationsQuery } from '@ai-chat/shared';
@@ -46,10 +46,9 @@ export function ConversationFilters({ value, onChange }: Props) {
             mode="range"
             selected={fromDate && toDate ? { from: fromDate, to: toDate } : undefined}
             onSelect={(range) => {
-              update({
-                from: range?.from?.toISOString(),
-                to: range?.to?.toISOString(),
-              });
+              const from = range?.from ? startOfDay(range.from).toISOString() : undefined;
+              const to = range?.to ? endOfDay(range.to).toISOString() : undefined;
+              update({ from, to });
               if (range?.from && range?.to) setOpen(false);
             }}
             locale={es}
