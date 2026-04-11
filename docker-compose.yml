@@ -24,7 +24,7 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ai_chat
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-prod-at-least-32-chars}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-meta-llama/llama-3.2-3b-instruct:free}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-oss-120b:free}
       PORT: "8080"
       LOG_LEVEL: info
     volumes:
