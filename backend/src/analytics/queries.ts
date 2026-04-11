@@ -1,5 +1,11 @@
 import type { PrismaClient } from '@prisma/client';
-import type { AnalyticsSummaryResponse, AnalyticsVolumeResponse } from '@ai-chat/shared';
+import type {
+  AnalyticsSummaryResponse,
+  AnalyticsVolumeResponse,
+  AnalyticsRatingsResponse,
+  AnalyticsChannelsResponse,
+  Channel,
+} from '@ai-chat/shared';
 import { startOfUtcDay, startOfUtcIsoWeek, startOfUtcMonth } from './time.js';
 import { getCurrentOrgId } from '../tenancy/context.js';
 
@@ -74,4 +80,46 @@ export async function getVolume(
     out.push({ date: iso, count: byDate.get(iso) ?? 0 });
   }
   return out;
+}
+
+export async function getRatings(prisma: AnyPrisma): Promise<AnalyticsRatingsResponse> {
+  const groups = await (prisma as any).conversation.groupBy({
+    by: ['rating'],
+    where: { rating: { not: null } },
+    _count: { _all: true },
+  });
+
+  const byRating = new Map<number, number>();
+  let total = 0;
+  for (const g of groups as Array<{ rating: number | null; _count: { _all: number } }>) {
+    if (g.rating == null) continue;
+    byRating.set(g.rating, g._count._all);
+    total += g._count._all;
+  }
+
+  return [1, 2, 3, 4, 5].map((rating) => {
+    const count = byRating.get(rating) ?? 0;
+    return { rating, count, percent: total === 0 ? 0 : (count / total) * 100 };
+  });
+}
+
+const CHANNELS: Channel[] = ['WEB', 'WHATSAPP', 'INSTAGRAM'];
+
+export async function getChannels(prisma: AnyPrisma): Promise<AnalyticsChannelsResponse> {
+  const groups = await (prisma as any).conversation.groupBy({
+    by: ['channel'],
+    _count: { _all: true },
+  });
+
+  const byChannel = new Map<Channel, number>();
+  let total = 0;
+  for (const g of groups as Array<{ channel: Channel; _count: { _all: number } }>) {
+    byChannel.set(g.channel, g._count._all);
+    total += g._count._all;
+  }
+
+  return CHANNELS.map((channel) => {
+    const count = byChannel.get(channel) ?? 0;
+    return { channel, count, percent: total === 0 ? 0 : (count / total) * 100 };
+  });
 }

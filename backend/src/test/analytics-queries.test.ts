@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildScopedPrisma } from '../db.js';
 import { withOrgContext } from '../tenancy/context.js';
 import { hasDatabase, resetDb } from './helpers.js';
-import { getSummary, getVolume } from '../analytics/queries.js';
+import { getSummary, getVolume, getRatings, getChannels } from '../analytics/queries.js';
 
 const d = hasDatabase ? describe : describe.skip;
 
@@ -140,6 +140,31 @@ d('analytics queries', () => {
     it('honors a custom days window', async () => {
       const result = await withOrgContext(acmeId, () => getVolume(scoped, 7, NOW));
       expect(result).toHaveLength(7);
+    });
+  });
+
+  describe('getRatings', () => {
+    it('returns five rows 1..5 with counts and percents summing to 100', async () => {
+      const result = await withOrgContext(acmeId, () => getRatings(scoped));
+      expect(result).toHaveLength(5);
+      expect(result.map((r) => r.rating)).toEqual([1, 2, 3, 4, 5]);
+      // Fixture: ratings [5, 4, 3, 1] (null excluded)
+      const counts = Object.fromEntries(result.map((r) => [r.rating, r.count]));
+      expect(counts).toEqual({ 1: 1, 2: 0, 3: 1, 4: 1, 5: 1 });
+      const sum = result.reduce((s, r) => s + r.percent, 0);
+      expect(sum).toBeCloseTo(100, 5);
+    });
+  });
+
+  describe('getChannels', () => {
+    it('returns three rows with counts and percents summing to 100', async () => {
+      const result = await withOrgContext(acmeId, () => getChannels(scoped));
+      expect(result).toHaveLength(3);
+      const counts = Object.fromEntries(result.map((r) => [r.channel, r.count]));
+      // Fixture: WEB×3, WHATSAPP×1, INSTAGRAM×1
+      expect(counts).toEqual({ WEB: 3, WHATSAPP: 1, INSTAGRAM: 1 });
+      const sum = result.reduce((s, r) => s + r.percent, 0);
+      expect(sum).toBeCloseTo(100, 5);
     });
   });
 });
