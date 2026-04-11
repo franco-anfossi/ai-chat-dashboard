@@ -18,6 +18,8 @@ export interface AiMetricsHook {
   observeAiRequestDuration(seconds: number, outcome: 'success' | 'error'): void;
   wsConnectionsInc(): void;
   wsConnectionsDec(): void;
+  incTokensStreamed(n?: number): void;
+  incMessagePersisted(role: 'user' | 'assistant'): void;
 }
 
 export interface ChatHandlerDeps {
@@ -63,6 +65,7 @@ export async function handleChatSend(
         content: msg.content,
         promptSnapshot: conversation.promptSystemPrompt,
       });
+      deps.metrics.incMessagePersisted('user');
 
       send({ type: 'chat.start', conversationId: msg.conversationId, messageId: assistantId });
 
@@ -81,6 +84,7 @@ export async function handleChatSend(
       for await (const ev of deps.streamChatCompletion(llmParams, abort.signal)) {
         if (ev.kind === 'delta') {
           buffer += ev.content;
+          deps.metrics.incTokensStreamed();
           send({
             type: 'chat.chunk',
             conversationId: msg.conversationId,
@@ -101,6 +105,7 @@ export async function handleChatSend(
         tokenCount: totalTokens || null,
         latencyMs,
       });
+      deps.metrics.incMessagePersisted('assistant');
 
       send({
         type: 'chat.done',

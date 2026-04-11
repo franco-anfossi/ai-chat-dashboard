@@ -57,6 +57,8 @@ function makeDeps(over: Partial<ChatHandlerDeps>): ChatHandlerDeps {
       observeAiRequestDuration: vi.fn(),
       wsConnectionsInc: vi.fn(),
       wsConnectionsDec: vi.fn(),
+      incTokensStreamed: vi.fn(),
+      incMessagePersisted: vi.fn(),
     },
   };
 }
@@ -113,6 +115,10 @@ describe('handleChatSend', () => {
       tokenCount: 11,
     });
     expect(deps.metrics.observeAiRequestDuration).toHaveBeenCalledWith(expect.any(Number), 'success');
+    expect(deps.metrics.incTokensStreamed).toHaveBeenCalledTimes(2);
+    expect(deps.metrics.incMessagePersisted).toHaveBeenCalledTimes(2);
+    expect(deps.metrics.incMessagePersisted).toHaveBeenNthCalledWith(1, 'user');
+    expect(deps.metrics.incMessagePersisted).toHaveBeenNthCalledWith(2, 'assistant');
   });
 
   it('emits chat.error "not_found" when conversation is not visible', async () => {
