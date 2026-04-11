@@ -57,6 +57,8 @@ function makeDeps(over: Partial<ChatHandlerDeps>): ChatHandlerDeps {
       observeAiRequestDuration: vi.fn(),
       wsConnectionsInc: vi.fn(),
       wsConnectionsDec: vi.fn(),
+      incTokensStreamed: vi.fn(),
+      incMessagePersisted: vi.fn(),
     },
   };
 }
