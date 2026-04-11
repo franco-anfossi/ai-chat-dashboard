@@ -6,6 +6,7 @@ import { buildApp } from '../server.js';
 import { hashPassword } from '../auth/password.js';
 import { hasDatabase, resetDb } from './helpers.js';
 import type { StreamChatCompletion, StreamEvent } from '../ai/openrouter.js';
+import { OpenRouterHttpError } from '../ai/openrouter.js';
 
 const d = hasDatabase ? describe : describe.skip;
 
@@ -213,5 +214,27 @@ d('ws chat streaming (integration)', () => {
     const orgBMsgs = await raw.message.findMany({ where: { conversationId: convB } });
     expect(orgAMsgs).toHaveLength(0);
     expect(orgBMsgs).toHaveLength(0);
+  });
+
+  it('maps upstream HTTP 500 to chat.error "upstream_unavailable" and persists the user message only', async () => {
+    fakeScript = {
+      events: [],
+      error: new OpenRouterHttpError(500, 'boom'),
+    };
+
+    const ws = new WebSocket(wsUrl(port, tokenA));
+    await new Promise<void>((resolve) => ws.once('open', () => resolve()));
+    const done = collectMessages(ws, (m) => m.type === 'chat.error' || m.type === 'chat.done');
+    ws.send(JSON.stringify({ type: 'chat.send', conversationId: convA, content: 'hola' }));
+    const msgs = await done;
+    ws.close();
+
+    expect(msgs.map((m) => m.type)).toEqual(['chat.start', 'chat.error']);
+    expect(msgs[1]!).toMatchObject({ type: 'chat.error', conversationId: convA, error: 'upstream_unavailable' });
+
+    const userMsgs = await raw.message.findMany({ where: { conversationId: convA, role: 'USER' } });
+    expect(userMsgs).toHaveLength(1);
+    const asstMsgs = await raw.message.findMany({ where: { conversationId: convA, role: 'ASSISTANT' } });
+    expect(asstMsgs).toHaveLength(0);
   });
 });
