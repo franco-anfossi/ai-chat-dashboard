@@ -101,7 +101,12 @@ export default function ChatDetail() {
     };
     setPersisted((curr) => [...curr, optimistic]);
     setStreamingContent('');
-    sendWs({ type: 'chat.send', conversationId: id, content });
+    const ok = sendWs({ type: 'chat.send', conversationId: id, content });
+    if (!ok) {
+      setPersisted((curr) => curr.filter((m) => m.id !== optimistic.id));
+      setStreamingContent(null);
+      toast.error('No se pudo enviar el mensaje: conexión no disponible');
+    }
   };
 
   if (detailQ.isLoading) {
