@@ -28,7 +28,13 @@ export function createWsHub(): WsHub {
     publish(orgId, msg) {
       const set = byOrg.get(orgId);
       if (!set) return;
-      for (const fn of set) fn(msg);
+      for (const fn of set) {
+        try {
+          fn(msg);
+        } catch (err) {
+          console.error('[ws-hub] subscriber threw', err);
+        }
+      }
     },
   };
 }
