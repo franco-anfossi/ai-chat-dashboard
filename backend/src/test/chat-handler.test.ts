@@ -41,7 +41,7 @@ function fakeStream(events: StreamEvent[], opts: { throwAfter?: number; error?: 
   return async function* (_p: any, _s: AbortSignal) {
     for (let i = 0; i < events.length; i++) {
       if (opts.throwAfter !== undefined && i === opts.throwAfter) throw opts.error!;
-      yield events[i];
+      yield events[i]!;
     }
     if (opts.error) throw opts.error;
   };
@@ -103,7 +103,7 @@ describe('handleChatSend', () => {
 
     expect(calls.userCreate).toHaveBeenCalledTimes(1);
     expect(calls.assistantCreate).toHaveBeenCalledTimes(1);
-    const assistantArgs = (calls.assistantCreate.mock.calls[0][0] as any).data;
+    const assistantArgs = (calls.assistantCreate.mock.calls[0]![0] as any).data;
     expect(assistantArgs).toMatchObject({
       id: startMsgId,
       conversationId: CONV_ID,
