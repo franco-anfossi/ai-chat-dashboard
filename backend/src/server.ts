@@ -9,6 +9,7 @@ import { makeOpenRouterClient, type StreamChatCompletion } from './ai/openrouter
 import { buildAiMetrics } from './metrics/ai.js';
 import { registerAnalyticsRoutes } from './analytics/routes.js';
 import { registerConversationRoutes } from './conversations/routes.js';
+import { registerPromptRoutes } from './prompts/routes.js';
 import { buildRawPrisma, buildScopedPrisma } from './db.js';
 
 export interface BuildAppOverrides {
@@ -38,6 +39,7 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
     jwtSecret: config.jwtSecret,
     hub,
   });
+  await registerPromptRoutes(app, { prisma: scopedPrisma, jwtSecret: config.jwtSecret });
 
   const streamChatCompletion =
     overrides.streamChatCompletion ??
