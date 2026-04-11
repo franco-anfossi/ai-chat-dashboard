@@ -10,6 +10,7 @@ const EnvSchema = z.object({
   OPENROUTER_ENDPOINT: z.url().default('https://openrouter.ai/api/v1/chat/completions'),
   PORT: z.coerce.number().int().positive().default(8080),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  CORS_ORIGIN: z.string().default('http://localhost:5173'),
 });
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
@@ -20,6 +21,7 @@ export interface AppConfig {
   openrouter: { apiKey: string; model: string; endpoint: string };
   port: number;
   logLevel: LogLevel;
+  corsOrigins: string[];
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): AppConfig {
@@ -35,5 +37,6 @@ export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | unde
     openrouter: { apiKey: e.OPENROUTER_API_KEY, model: e.OPENROUTER_MODEL, endpoint: e.OPENROUTER_ENDPOINT },
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
+    corsOrigins: e.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
   };
 }

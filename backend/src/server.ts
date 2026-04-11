@@ -1,5 +1,6 @@
 // backend/src/server.ts
 import Fastify from 'fastify';
+import fastifyCors from '@fastify/cors';
 import fastifyMetrics from 'fastify-metrics';
 import { Counter, register } from 'prom-client';
 import { loadConfig } from './config.js';
@@ -28,6 +29,10 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
 
   const app = Fastify({ logger: { level: config.logLevel } });
 
+  await app.register(fastifyCors, {
+    origin: config.corsOrigins,
+    credentials: true,
+  });
   await app.register(fastifyMetrics, { endpoint: '/metrics', clearRegisterOnInit: true });
   const metrics = buildAiMetrics();
   const hub = createWsHub();
