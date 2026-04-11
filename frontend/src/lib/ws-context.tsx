@@ -114,7 +114,7 @@ export function WsProvider({ children }: WsProviderProps) {
         return;
       }
 
-      if (!reconnectAttemptedRef.current && authStatus === 'authed') {
+      if (!reconnectAttemptedRef.current) {
         reconnectAttemptedRef.current = true;
         setStatus('closed');
         openSocket(authToken);
@@ -123,7 +123,7 @@ export function WsProvider({ children }: WsProviderProps) {
 
       setStatus('error');
     };
-  }, [authStatus, closeSocket, dispatch, handleUnauthorized]);
+  }, [closeSocket, dispatch, handleUnauthorized]);
 
   manualReconnectRef.current = () => {
     if (authStatus !== 'authed' || !token) return;
