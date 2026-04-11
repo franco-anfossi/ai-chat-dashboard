@@ -67,13 +67,19 @@ export async function registerWsServer(app: FastifyInstance, deps: WsDeps) {
       }
 
       if (parsed.type === 'chat.send') {
-        ownedConversations.add(parsed.conversationId);
+        // Only the first chat.send for a conversation owns its lifetime on
+        // this socket. A concurrent second send will be rejected as "busy"
+        // by the handler, and must not clear ownership when it unwinds —
+        // otherwise a later socket close would fail to abort the original
+        // in-flight stream.
+        const ownsConversation = !ownedConversations.has(parsed.conversationId);
+        if (ownsConversation) ownedConversations.add(parsed.conversationId);
         try {
           await handleChatSend(send, user, parsed, chatDeps);
         } catch (err) {
           app.log.error({ err }, 'chat-handler crashed');
         } finally {
-          ownedConversations.delete(parsed.conversationId);
+          if (ownsConversation) ownedConversations.delete(parsed.conversationId);
         }
         return;
       }

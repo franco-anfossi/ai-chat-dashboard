@@ -110,11 +110,12 @@ export async function handleChatSend(
       });
       deps.metrics.observeAiRequestDuration((performance.now() - startedAt) / 1000, 'success');
     } catch (err) {
-      deps.metrics.observeAiRequestDuration((performance.now() - startedAt) / 1000, 'error');
       if (isAbortError(err)) {
-        // Client gone (or explicit abort): do not send; socket may be closed.
+        // Client gone (or explicit abort): do not record as a failure and do
+        // not send; socket may be closed.
         return;
       }
+      deps.metrics.observeAiRequestDuration((performance.now() - startedAt) / 1000, 'error');
       send({
         type: 'chat.error',
         conversationId: msg.conversationId,
