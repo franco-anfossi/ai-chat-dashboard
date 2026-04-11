@@ -104,3 +104,52 @@ See [the Foundation design doc](./docs/superpowers/specs/2026-04-09-foundation-d
 ├── docs/           design specs + implementation plans
 └── docker-compose.yml
 ```
+
+## Frontend Auth & WebSocket Contract
+
+The frontend shell lives in `frontend/src/` and exposes three pieces parallel feature views plug into:
+
+### Auth context — `@/lib/auth-context`
+
+```ts
+const { status, user, token, login, logout } = useAuth();
+```
+
+- `status`: `'loading' | 'unauthed' | 'authed' | 'error'`
+- `login(email, password)` throws `ApiError` on failure
+- `logout()` fires `POST /api/auth/logout`, clears the token, and flips `status` to `unauthed`. The WebSocket closes as a side effect of `WsProvider`'s auth-driven lifecycle effect, and `ProtectedLayout` redirects to `/login` on the next render.
+- 401 from any `lib/api.ts` call triggers a centralized logout
+
+Token is stored in `localStorage['ai-chat.token']`. This accepts an XSS tradeoff in exchange for test simplicity; httpOnly cookies would require a backend session flow outside this sub-project's scope.
+
+### WebSocket context — `@/lib/ws-context`
+
+```ts
+const sendMsg = useWsSend();
+useWsSubscription('chat.chunk', (msg) => { /* msg typed as the chat.chunk variant */ });
+const { status } = useWs();
+```
+
+- One authenticated socket per session, opened after auth hydration succeeds
+- `useWsSubscription<T>(type, handler)` is generic over `ServerMsg['type']` — handlers receive the narrowed variant
+- Close code 1008 → forced logout
+- Any other unexpected close → exactly one immediate reconnect; if that also fails, `status` transitions to `'error'` and stays there. The status is exposed for a future connectivity banner — no banner component is wired in this sub-project.
+- On logout, the auth-driven effect in `WsProvider` runs its cleanup and closes the socket with code `1000` before the next render
+
+### Routes
+
+Protected routes live under `/` with `<ProtectedLayout>` as the gate:
+
+| Path | Component |
+|---|---|
+| `/login` | public login page |
+| `/resumen` | KPIs (stub → sub-project 5) |
+| `/conversaciones` | list (stub) |
+| `/conversaciones/:id` | chat detail (stub) |
+| `/analytics` | charts (stub) |
+| `/configuracion` | settings (stub) |
+
+### Seed users (all password `password123`)
+
+- `analyst@acme.test`, `ops@acme.test` — Acme Corp
+- `analyst@globex.test`, `ops@globex.test` — Globex Inc
