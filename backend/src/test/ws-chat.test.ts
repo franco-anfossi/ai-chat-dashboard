@@ -237,4 +237,86 @@ d('ws chat streaming (integration)', () => {
     const asstMsgs = await raw.message.findMany({ where: { conversationId: convA, role: 'ASSISTANT' } });
     expect(asstMsgs).toHaveLength(0);
   });
+
+  it('aborts the in-flight stream when the client closes mid-stream and does not persist assistant row', async () => {
+    fakeScript = {
+      events: [
+        { kind: 'delta', content: 'par' },
+        { kind: 'delta', content: 'tial' },
+        { kind: 'delta', content: 'more' },
+      ],
+      delayMs: 80,
+    };
+
+    const ws = new WebSocket(wsUrl(port, tokenA));
+    await new Promise<void>((resolve) => ws.once('open', () => resolve()));
+
+    const firstChunk = new Promise<void>((resolve) => {
+      ws.on('message', (raw) => {
+        const m = JSON.parse(raw.toString());
+        if (m.type === 'chat.chunk') resolve();
+      });
+    });
+
+    ws.send(JSON.stringify({ type: 'chat.send', conversationId: convA, content: 'hola' }));
+    await firstChunk;
+    ws.close();
+
+    // Give the handler a beat to observe the abort and run its finally block.
+    await new Promise((r) => setTimeout(r, 300));
+
+    const asstMsgs = await raw.message.findMany({ where: { conversationId: convA, role: 'ASSISTANT' } });
+    expect(asstMsgs).toHaveLength(0);
+    // User message still persists (intent captured).
+    const userMsgs = await raw.message.findMany({ where: { conversationId: convA, role: 'USER' } });
+    expect(userMsgs).toHaveLength(1);
+  });
+
+  it('rejects a second chat.send on the same conversation with chat.error "busy"', async () => {
+    fakeScript = {
+      events: [
+        { kind: 'delta', content: 'slow' },
+        { kind: 'delta', content: 'ish' },
+        { kind: 'usage', tokens: 3 },
+      ],
+      delayMs: 120,
+    };
+
+    const ws = new WebSocket(wsUrl(port, tokenA));
+    await new Promise<void>((resolve) => ws.once('open', () => resolve()));
+
+    const allMessages: any[] = [];
+    ws.on('message', (raw) => allMessages.push(JSON.parse(raw.toString())));
+
+    ws.send(JSON.stringify({ type: 'chat.send', conversationId: convA, content: 'first' }));
+    // Wait until we've seen chat.start so we know the first handler is in flight.
+    await new Promise<void>((resolve) => {
+      const iv = setInterval(() => {
+        if (allMessages.some((m) => m.type === 'chat.start')) {
+          clearInterval(iv);
+          resolve();
+        }
+      }, 10);
+    });
+
+    ws.send(JSON.stringify({ type: 'chat.send', conversationId: convA, content: 'second' }));
+
+    // Wait for first chat.done AND the busy error.
+    await new Promise<void>((resolve) => {
+      const iv = setInterval(() => {
+        const hasDone = allMessages.some((m) => m.type === 'chat.done');
+        const hasBusy = allMessages.some(
+          (m) => m.type === 'chat.error' && m.error === 'busy',
+        );
+        if (hasDone && hasBusy) {
+          clearInterval(iv);
+          resolve();
+        }
+      }, 10);
+    });
+    ws.close();
+
+    const busy = allMessages.find((m) => m.type === 'chat.error');
+    expect(busy).toMatchObject({ type: 'chat.error', conversationId: convA, error: 'busy' });
+  });
 });
