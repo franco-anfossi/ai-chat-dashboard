@@ -85,6 +85,7 @@ model Conversation {
   @@index([orgId, rating])
   @@index([orgId, userId])
   @@index([orgId, promptId])
+  @@index([orgId, channel])
 }
 
 model Message {
