@@ -4,9 +4,13 @@ import fastifyMetrics from 'fastify-metrics';
 import { loadConfig } from './config.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerWsServer } from './ws/server.js';
+import { createWsHub } from './ws/hub.js';
 import { makeOpenRouterClient, type StreamChatCompletion } from './ai/openrouter.js';
 import { buildAiMetrics } from './metrics/ai.js';
 import { registerAnalyticsRoutes } from './analytics/routes.js';
+import { registerConversationRoutes } from './conversations/routes.js';
+import { registerPromptRoutes } from './prompts/routes.js';
+import { registerConfigRoutes } from './config/routes.js';
 import { buildRawPrisma, buildScopedPrisma } from './db.js';
 
 export interface BuildAppOverrides {
@@ -25,11 +29,19 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
 
   await app.register(fastifyMetrics, { endpoint: '/metrics', clearRegisterOnInit: true });
   const metrics = buildAiMetrics();
+  const hub = createWsHub();
 
   app.get('/health', async () => ({ status: 'ok' }));
 
   await registerAuthRoutes(app, { prisma: rawPrisma, jwtSecret: config.jwtSecret });
   await registerAnalyticsRoutes(app, { prisma: scopedPrisma, jwtSecret: config.jwtSecret });
+  await registerConversationRoutes(app, {
+    prisma: scopedPrisma,
+    jwtSecret: config.jwtSecret,
+    hub,
+  });
+  await registerPromptRoutes(app, { prisma: scopedPrisma, jwtSecret: config.jwtSecret });
+  await registerConfigRoutes(app, { config, jwtSecret: config.jwtSecret });
 
   const streamChatCompletion =
     overrides.streamChatCompletion ??
@@ -44,13 +56,14 @@ export async function buildApp(overrides: BuildAppOverrides = {}) {
     streamChatCompletion,
     model: config.openrouter.model,
     metrics,
+    hub,
   });
 
   app.addHook('onClose', async () => {
     await rawPrisma.$disconnect();
   });
 
-  return app;
+  return Object.assign(app, { hub });
 }
 
 const isMain = import.meta.url === `file://${process.argv[1]}`;

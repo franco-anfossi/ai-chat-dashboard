@@ -19,7 +19,7 @@ type AnyHandler = (msg: ServerMsg) => void;
 
 interface WsContextValue {
   status: WsStatus;
-  send: (msg: ClientMsg) => void;
+  send: (msg: ClientMsg) => boolean;
   subscribe: <T extends ServerMsgType>(type: T, handler: HandlerFor<T>) => () => void;
   manualReconnect: () => void;
 }
@@ -162,14 +162,20 @@ export function WsProvider({ children }: WsProviderProps) {
   const send = useCallback<WsContextValue['send']>((msg) => {
     const sock = socketRef.current;
     if (sock && sock.readyState === sock.OPEN) {
-      sock.send(JSON.stringify(msg));
-      return;
+      try {
+        sock.send(JSON.stringify(msg));
+        return true;
+      } catch (err) {
+        console.error('[ws] send failed', err);
+        return false;
+      }
     }
     if (status === 'connecting') {
       sendQueueRef.current.push(msg);
-      return;
+      return true;
     }
     console.warn('[ws] dropping message; socket not open', msg);
+    return false;
   }, [status]);
 
   const subscribe = useCallback<WsContextValue['subscribe']>((type, handler) => {
@@ -208,7 +214,7 @@ export function useWs(): { status: WsStatus; manualReconnect: () => void } {
   return { status, manualReconnect };
 }
 
-export function useWsSend(): (msg: ClientMsg) => void {
+export function useWsSend(): (msg: ClientMsg) => boolean {
   return useWsContext().send;
 }
 

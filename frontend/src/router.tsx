@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AppShell } from '@/components/AppShell';
+import { GlobalWsHandlers } from '@/lib/global-ws-handlers';
 import { useAuth } from '@/lib/auth-context';
 import Login from '@/pages/Login';
 import Resumen from '@/pages/Resumen';
@@ -68,6 +69,7 @@ function ProtectedLayout() {
   }
   return (
     <AppShell>
+      <GlobalWsHandlers />
       <Outlet />
     </AppShell>
   );

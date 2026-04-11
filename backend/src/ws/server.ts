@@ -6,6 +6,7 @@ import { verifyToken, type JwtPayload } from '../auth/jwt.js';
 import { handleChatSend, type ChatHandlerDeps, type AiMetricsHook } from './chat-handler.js';
 import type { ScopedPrisma } from '../conversations/service.js';
 import type { StreamChatCompletion } from '../ai/openrouter.js';
+import { createWsHub, type WsHub } from './hub.js';
 
 export interface WsDeps {
   jwtSecret: string;
@@ -13,6 +14,7 @@ export interface WsDeps {
   streamChatCompletion: StreamChatCompletion;
   model: string;
   metrics: AiMetricsHook;
+  hub: WsHub;
 }
 
 export async function registerWsServer(app: FastifyInstance, deps: WsDeps) {
@@ -42,6 +44,8 @@ export async function registerWsServer(app: FastifyInstance, deps: WsDeps) {
     }
 
     deps.metrics.wsConnectionsInc();
+
+    const unsubscribe = deps.hub.subscribe(user.orgId, (msg) => send(msg));
 
     // Track which conversations this socket is driving, so we can abort them
     // if the socket closes mid-stream.
@@ -86,6 +90,7 @@ export async function registerWsServer(app: FastifyInstance, deps: WsDeps) {
     });
 
     socket.on('close', () => {
+      unsubscribe();
       deps.metrics.wsConnectionsDec();
       for (const convId of ownedConversations) {
         const ctrl = inflight.get(convId);
