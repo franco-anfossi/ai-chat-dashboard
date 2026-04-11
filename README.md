@@ -78,6 +78,47 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5433/ai_chat \
   pnpm --filter @ai-chat/backend test
 ```
 
+## Deployment (Render + Terraform)
+
+Deployment lives in [`infra/terraform/`](./infra/terraform/) and targets Render. Three resources are provisioned:
+
+- `render_postgres` — managed Postgres 17 (free plan)
+- `render_web_service` — backend Docker deploy (`backend/Dockerfile` target `prod`). Migrations run on boot.
+- `render_static_site` — frontend Vite build served as static assets
+
+Auto-deploy is wired to a Git branch; Render rebuilds on every push. CI (GitHub Actions) gates merges with typecheck + tests but does not deploy.
+
+### One-time setup
+
+1. Create a Render account and generate an API key (Account Settings → API Keys).
+2. Install Render's GitHub App on the repo (Dashboard → New → Connect repository).
+3. Copy your Render owner ID from Account Settings.
+
+### Apply
+
+```bash
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars: render_owner_id, github_repo_url.
+
+export RENDER_API_KEY=rnd_xxx
+export TF_VAR_jwt_secret=$(openssl rand -base64 48)
+export TF_VAR_openrouter_api_key=sk-or-v1-...
+
+terraform init
+terraform plan
+terraform apply
+```
+
+After apply, run the seed script once via the Render shell:
+
+```bash
+# Render dashboard → ai-chat-backend → Shell
+node_modules/.bin/tsx prisma/seed.ts
+```
+
+See [`infra/terraform/README.md`](./infra/terraform/README.md) for caveats (free plan cold starts, 90-day Postgres expiry, CORS hostname assumptions).
+
 ## Architecture decisions
 
 See [the Foundation design doc](./docs/superpowers/specs/2026-04-09-foundation-design.md) for the full rationale. Quick summary:
@@ -89,9 +130,9 @@ See [the Foundation design doc](./docs/superpowers/specs/2026-04-09-foundation-d
 - **Deployment target:** Northflank free tier via Terraform, with the frontend bundled into the backend image as static assets (single service slot). Infra lands in sub-project 7.
 - **Observability:** Prometheus + Grafana in docker-compose, dashboard provisioning lands in sub-project 6. Observability is local-only per the spec's literal reading.
 
-## Out of scope for Foundation
+## Not implemented
 
-- Chat streaming, analytics queries, frontend feature views, Prometheus custom metrics + Grafana dashboards, Terraform, CI pipeline, signup flow.
+- Signup flow (seed users only).
 
 ## Repository layout
 
