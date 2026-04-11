@@ -1,9 +1,11 @@
-import { Histogram, Gauge, register } from 'prom-client';
+import { Counter, Histogram, Gauge, register } from 'prom-client';
 
 export interface AiMetrics {
   observeAiRequestDuration(seconds: number, outcome: 'success' | 'error'): void;
   wsConnectionsInc(): void;
   wsConnectionsDec(): void;
+  incTokensStreamed(n?: number): void;
+  incMessagePersisted(role: 'user' | 'assistant'): void;
 }
 
 /**
@@ -11,12 +13,14 @@ export interface AiMetrics {
  * inside buildApp(), AFTER fastify-metrics has registered, so its
  * clearRegisterOnInit pass does not wipe these series.
  *
- * Idempotent: if called twice (e.g. buildApp in tests), reuses the existing
+ * Idempotent: if called twice (e.g. buildApp in tests), reuses existing
  * series from the registry instead of throwing.
  */
 export function buildAiMetrics(): AiMetrics {
   const histName = 'ai_api_request_duration_seconds';
   const gaugeName = 'ws_active_connections';
+  const tokensName = 'ai_tokens_streamed_total';
+  const messagesName = 'messages_persisted_total';
 
   const histogram =
     (register.getSingleMetric(histName) as Histogram<string> | undefined) ??
@@ -34,6 +38,21 @@ export function buildAiMetrics(): AiMetrics {
       help: 'Currently open authenticated WebSocket connections',
     });
 
+  const tokensCounter =
+    (register.getSingleMetric(tokensName) as Counter<string> | undefined) ??
+    new Counter({
+      name: tokensName,
+      help: 'Total tokens streamed from the upstream AI provider to clients',
+    });
+
+  const messagesCounter =
+    (register.getSingleMetric(messagesName) as Counter<string> | undefined) ??
+    new Counter({
+      name: messagesName,
+      help: 'Chat messages persisted to the database, by role',
+      labelNames: ['role'] as const,
+    });
+
   return {
     observeAiRequestDuration(seconds, outcome) {
       histogram.labels(outcome).observe(seconds);
@@ -43,6 +62,12 @@ export function buildAiMetrics(): AiMetrics {
     },
     wsConnectionsDec() {
       gauge.dec();
+    },
+    incTokensStreamed(n = 1) {
+      tokensCounter.inc(n);
+    },
+    incMessagePersisted(role) {
+      messagesCounter.labels(role).inc();
     },
   };
 }
