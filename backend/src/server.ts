@@ -1,22 +1,49 @@
+// backend/src/server.ts
 import Fastify from 'fastify';
 import fastifyMetrics from 'fastify-metrics';
 import { PrismaClient } from '@prisma/client';
 import { loadConfig } from './config.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerWsServer } from './ws/server.js';
+import { buildTenancyExtension } from './tenancy/extension.js';
+import { makeOpenRouterClient, type StreamChatCompletion } from './ai/openrouter.js';
+import { buildAiMetrics } from './metrics/ai.js';
 
-export async function buildApp() {
+export interface BuildAppOverrides {
+  streamChatCompletion?: StreamChatCompletion;
+}
+
+export async function buildApp(overrides: BuildAppOverrides = {}) {
   const config = loadConfig();
+
+  // Raw client is used by auth (needs cross-org User.findUnique on login).
   const rawPrisma = new PrismaClient({ log: ['warn', 'error'] });
+  // Extended client enforces tenancy on tenant-scoped models. Chat handler uses this.
+  const scopedPrisma = rawPrisma.$extends(buildTenancyExtension() as any);
 
   const app = Fastify({ logger: { level: config.logLevel } });
 
   await app.register(fastifyMetrics, { endpoint: '/metrics', clearRegisterOnInit: true });
+  const metrics = buildAiMetrics();
 
   app.get('/health', async () => ({ status: 'ok' }));
 
   await registerAuthRoutes(app, { prisma: rawPrisma, jwtSecret: config.jwtSecret });
-  await registerWsServer(app, { jwtSecret: config.jwtSecret });
+
+  const streamChatCompletion =
+    overrides.streamChatCompletion ??
+    makeOpenRouterClient({
+      apiKey: config.openrouter.apiKey,
+      endpoint: config.openrouter.endpoint,
+    });
+
+  await registerWsServer(app, {
+    jwtSecret: config.jwtSecret,
+    prisma: scopedPrisma,
+    streamChatCompletion,
+    model: config.openrouter.model,
+    metrics,
+  });
 
   app.addHook('onClose', async () => {
     await rawPrisma.$disconnect();
