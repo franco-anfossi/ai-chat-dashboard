@@ -195,4 +195,23 @@ d('ws chat streaming (integration)', () => {
     expect(asstMsgs[0]!.latencyMs).toBeGreaterThanOrEqual(0);
     expect(asstMsgs[0]!.id).toBe(startMsg.messageId);
   });
+
+  it('rejects a cross-org conversation id with chat.error "not_found"', async () => {
+    fakeScript = { events: [{ kind: 'delta', content: 'should not reach' }] };
+
+    const ws = new WebSocket(wsUrl(port, tokenA));
+    await new Promise<void>((resolve) => ws.once('open', () => resolve()));
+    const done = collectMessages(ws, (m) => m.type === 'chat.error' || m.type === 'chat.done');
+    ws.send(JSON.stringify({ type: 'chat.send', conversationId: convB, content: 'snoop' }));
+    const msgs = await done;
+    ws.close();
+
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]!).toMatchObject({ type: 'chat.error', conversationId: convB, error: 'not_found' });
+
+    const orgAMsgs = await raw.message.findMany({ where: { conversationId: convA } });
+    const orgBMsgs = await raw.message.findMany({ where: { conversationId: convB } });
+    expect(orgAMsgs).toHaveLength(0);
+    expect(orgBMsgs).toHaveLength(0);
+  });
 });
