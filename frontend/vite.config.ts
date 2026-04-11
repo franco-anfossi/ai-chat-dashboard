@@ -14,8 +14,8 @@ export default defineConfig({
     port: 5173,
     host: '0.0.0.0',
     proxy: {
-      '/api': { target: 'http://backend:8080', changeOrigin: true },
-      '/ws': { target: 'ws://backend:8080', ws: true },
+      '/api': { target: process.env.VITE_BACKEND_URL ?? 'http://localhost:8080', changeOrigin: true },
+      '/ws': { target: (process.env.VITE_BACKEND_URL ?? 'http://localhost:8080').replace(/^http/, 'ws'), ws: true },
     },
   },
 });
