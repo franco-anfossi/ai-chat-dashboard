@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildScopedPrisma } from '../db.js';
 import { withOrgContext } from '../tenancy/context.js';
 import { hasDatabase, resetDb } from './helpers.js';
-import { getSummary, getVolume, getRatings, getChannels } from '../analytics/queries.js';
+import { getSummary, getVolume, getRatings, getChannels, getWorstPrompts } from '../analytics/queries.js';
 
 const d = hasDatabase ? describe : describe.skip;
 
@@ -165,6 +165,101 @@ d('analytics queries', () => {
       expect(counts).toEqual({ WEB: 3, WHATSAPP: 1, INSTAGRAM: 1 });
       const sum = result.reduce((s, r) => s + r.percent, 0);
       expect(sum).toBeCloseTo(100, 5);
+    });
+  });
+
+  describe('getWorstPrompts', () => {
+    const extraConvIds: string[] = [];
+
+    beforeAll(async () => {
+      // Add 3 closed conversations sharing promptSnapshot "snap-bad" with low ratings.
+      const snaps: Array<{ rating: number }> = [
+        { rating: 1 },
+        { rating: 2 },
+        { rating: 2 },
+      ];
+      for (const s of snaps) {
+        const startedAt = new Date(NOW.getTime() - 3 * 86400_000);
+        const conv = await raw.conversation.create({
+          data: {
+            orgId: acmeId,
+            userId,
+            promptId,
+            channel: 'WEB',
+            status: 'CLOSED',
+            rating: s.rating,
+            startedAt,
+            closedAt: new Date(startedAt.getTime() + 60_000),
+            durationSeconds: 60,
+          },
+        });
+        await raw.message.create({
+          data: {
+            conversationId: conv.id,
+            orgId: acmeId,
+            role: 'USER',
+            content: 'bad',
+            promptSnapshot: 'snap-bad',
+            createdAt: startedAt,
+          },
+        });
+        extraConvIds.push(conv.id);
+      }
+    });
+
+    afterAll(async () => {
+      await raw.message.deleteMany({ where: { conversationId: { in: extraConvIds } } });
+      await raw.conversation.deleteMany({ where: { id: { in: extraConvIds } } });
+    });
+
+    it('returns worst prompts sorted ascending by avgRating, filtering by uses >= 2', async () => {
+      const result = await withOrgContext(acmeId, () => getWorstPrompts(scoped));
+      // "snap-bad" has 3 uses with ratings (1, 2, 2) -> avg 1.67
+      // "snap-pro" has 4 rated convs (ratings 5, 4, 3, 1) -> avg 3.25
+      expect(result.length).toBeGreaterThanOrEqual(2);
+      expect(result[0]!.promptSnapshot).toBe('snap-bad');
+      expect(result[0]!.avgRating).toBeCloseTo(5 / 3, 2);
+      expect(result[0]!.uses).toBe(3);
+    });
+
+    it('truncates promptSnapshot to 120 chars', async () => {
+      const longSnap = 'L'.repeat(300);
+      const longConvs = await Promise.all([
+        raw.conversation.create({
+          data: {
+            orgId: acmeId, userId, promptId, channel: 'WEB', status: 'CLOSED', rating: 1,
+            startedAt: new Date(NOW.getTime() - 4 * 86400_000),
+            closedAt: new Date(NOW.getTime() - 4 * 86400_000 + 1),
+            durationSeconds: 1,
+          },
+        }),
+        raw.conversation.create({
+          data: {
+            orgId: acmeId, userId, promptId, channel: 'WEB', status: 'CLOSED', rating: 1,
+            startedAt: new Date(NOW.getTime() - 4 * 86400_000),
+            closedAt: new Date(NOW.getTime() - 4 * 86400_000 + 1),
+            durationSeconds: 1,
+          },
+        }),
+      ]);
+      for (const c of longConvs) {
+        await raw.message.create({
+          data: {
+            conversationId: c.id, orgId: acmeId, role: 'USER', content: 'x',
+            promptSnapshot: longSnap,
+            createdAt: new Date(NOW.getTime() - 4 * 86400_000),
+          },
+        });
+      }
+      try {
+        const result = await withOrgContext(acmeId, () => getWorstPrompts(scoped));
+        const longRow = result.find((r) => r.promptSnapshot.startsWith('LLL'));
+        expect(longRow).toBeDefined();
+        expect(longRow!.promptSnapshot.length).toBe(120);
+      } finally {
+        await raw.message.deleteMany({ where: { conversationId: { in: longConvs.map((c) => c.id) } } });
+        await raw.conversation.deleteMany({ where: { id: { in: longConvs.map((c) => c.id) } } });
+      }
     });
   });
 });

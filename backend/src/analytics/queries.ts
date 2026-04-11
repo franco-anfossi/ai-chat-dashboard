@@ -4,6 +4,7 @@ import type {
   AnalyticsVolumeResponse,
   AnalyticsRatingsResponse,
   AnalyticsChannelsResponse,
+  AnalyticsWorstPromptsResponse,
   Channel,
 } from '@ai-chat/shared';
 import { startOfUtcDay, startOfUtcIsoWeek, startOfUtcMonth } from './time.js';
@@ -122,4 +123,37 @@ export async function getChannels(prisma: AnyPrisma): Promise<AnalyticsChannelsR
     const count = byChannel.get(channel) ?? 0;
     return { channel, count, percent: total === 0 ? 0 : (count / total) * 100 };
   });
+}
+
+const SNAPSHOT_MAX_CHARS = 120;
+
+export async function getWorstPrompts(
+  prisma: AnyPrisma,
+): Promise<AnalyticsWorstPromptsResponse> {
+  const orgId = getCurrentOrgId();
+  if (!orgId) throw new Error('Missing org context for getWorstPrompts');
+
+  const rows = await (prisma as any).$queryRaw<
+    Array<{ promptSnapshot: string; avgRating: number; uses: bigint }>
+  >`
+    SELECT m."promptSnapshot" AS "promptSnapshot",
+           AVG(c."rating")::float AS "avgRating",
+           COUNT(DISTINCT c.id)::bigint AS uses
+    FROM "Message" m
+    JOIN "Conversation" c ON c.id = m."conversationId"
+    WHERE m."orgId" = ${orgId}
+      AND m.role::text = 'USER'
+      AND m."promptSnapshot" IS NOT NULL
+      AND c.rating IS NOT NULL
+    GROUP BY m."promptSnapshot"
+    HAVING COUNT(DISTINCT c.id) >= 2
+    ORDER BY AVG(c."rating") ASC, COUNT(DISTINCT c.id) DESC
+    LIMIT 5
+  `;
+
+  return (rows as Array<{ promptSnapshot: string; avgRating: number; uses: bigint }>).map((r) => ({
+    promptSnapshot: r.promptSnapshot.slice(0, SNAPSHOT_MAX_CHARS),
+    avgRating: r.avgRating,
+    uses: Number(r.uses),
+  }));
 }
