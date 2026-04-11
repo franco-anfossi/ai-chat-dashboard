@@ -1,0 +1,120 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { buildScopedPrisma } from '../db.js';
+import { withOrgContext } from '../tenancy/context.js';
+import { hasDatabase, resetDb } from './helpers.js';
+import { getSummary } from '../analytics/queries.js';
+
+const d = hasDatabase ? describe : describe.skip;
+
+d('analytics queries', () => {
+  let raw: PrismaClient;
+  let scoped: ReturnType<typeof buildScopedPrisma>;
+  let acmeId = '';
+  let promptId = '';
+  let userId = '';
+
+  // Freeze "now" to Wed 2026-04-08 12:00 UTC for deterministic date math.
+  const NOW = new Date(Date.UTC(2026, 3, 8, 12, 0, 0));
+
+  beforeAll(async () => {
+    raw = new PrismaClient();
+    scoped = buildScopedPrisma(raw);
+    await resetDb(raw);
+
+    const acme = await raw.organization.create({ data: { name: 'Acme', slug: 'acme' } });
+    acmeId = acme.id;
+
+    const prompt = await raw.prompt.create({
+      data: { orgId: acmeId, name: 'Pro', systemPrompt: 'hi', isDefault: true, isBuiltIn: true },
+    });
+    promptId = prompt.id;
+
+    const user = await raw.user.create({
+      data: { orgId: acmeId, email: 'a@acme.test', passwordHash: 'x', name: 'Alice' },
+    });
+    userId = user.id;
+
+    // 5 conversations: 1 today, 2 this week, 4 this month, 5 all-time.
+    // Ratings: [5, 4, 3, 1, null]. Channels: [WEB, WEB, WHATSAPP, INSTAGRAM, WEB].
+    const convs = [
+      { offsetMs: 2 * 3600_000, rating: 5, channel: 'WEB' as const, closed: true },          // today -2h
+      { offsetMs: 2 * 86400_000, rating: 4, channel: 'WEB' as const, closed: true },         // 2 days ago
+      { offsetMs: 5 * 86400_000, rating: 3, channel: 'WHATSAPP' as const, closed: true },    // 5 days ago
+      { offsetMs: 10 * 86400_000, rating: 1, channel: 'INSTAGRAM' as const, closed: true },  // 10 days ago
+      { offsetMs: 20 * 86400_000, rating: null, channel: 'WEB' as const, closed: false },    // 20 days ago, OPEN
+    ];
+
+    for (const c of convs) {
+      const startedAt = new Date(NOW.getTime() - c.offsetMs);
+      const conv = await raw.conversation.create({
+        data: {
+          orgId: acmeId,
+          userId,
+          promptId,
+          channel: c.channel,
+          status: c.closed ? 'CLOSED' : 'OPEN',
+          rating: c.rating,
+          startedAt,
+          closedAt: c.closed ? new Date(startedAt.getTime() + 120_000) : null,
+          durationSeconds: c.closed ? 120 : null,
+        },
+      });
+      await raw.message.create({
+        data: {
+          conversationId: conv.id,
+          orgId: acmeId,
+          role: 'USER',
+          content: 'hi',
+          promptSnapshot: 'snap-pro',
+          createdAt: startedAt,
+        },
+      });
+      if (c.closed) {
+        await raw.message.create({
+          data: {
+            conversationId: conv.id,
+            orgId: acmeId,
+            role: 'ASSISTANT',
+            content: 'hello',
+            latencyMs: 1000,
+            tokenCount: 10,
+            createdAt: new Date(startedAt.getTime() + 60_000),
+          },
+        });
+      }
+    }
+  });
+
+  afterAll(async () => {
+    await scoped.$disconnect();
+    await resetDb(raw);
+    await raw.$disconnect();
+  });
+
+  describe('getSummary', () => {
+    it('returns totals, satisfactionRate, and avgResponseTimeSeconds', async () => {
+      const result = await withOrgContext(acmeId, () => getSummary(scoped, NOW));
+
+      // today: 1 (the today -2h conv)
+      // week: 2 (today + 2 days ago, both after Mon 2026-04-06)
+      // month: 3 (today, 2d, 5d — within April 2026; 10d ago = 2026-03-29 is March)
+      expect(result.totals).toEqual({ today: 1, week: 2, month: 3 });
+
+      // satisfaction: ratings 4 and 5 of (5,4,3,1) = 2/4 = 0.5
+      expect(result.satisfactionRate).toBeCloseTo(0.5, 5);
+
+      // avg latency: all 4 assistant messages are 1000ms = 1.0 seconds
+      expect(result.avgResponseTimeSeconds).toBeCloseTo(1.0, 5);
+    });
+
+    it('returns zeros when org has no conversations', async () => {
+      const empty = await raw.organization.create({ data: { name: 'Empty', slug: 'empty' } });
+      const result = await withOrgContext(empty.id, () => getSummary(scoped, NOW));
+      expect(result.totals).toEqual({ today: 0, week: 0, month: 0 });
+      expect(result.satisfactionRate).toBe(0);
+      expect(result.avgResponseTimeSeconds).toBe(0);
+      await raw.organization.delete({ where: { id: empty.id } });
+    });
+  });
+});
