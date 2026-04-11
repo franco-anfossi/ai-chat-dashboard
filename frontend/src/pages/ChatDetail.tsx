@@ -43,25 +43,32 @@ export default function ChatDetail() {
     setStreamingContent((prev) => (prev ?? '') + msg.delta);
   });
 
+  const streamingRef = useRef<string | null>(null);
+  useEffect(() => {
+    streamingRef.current = streamingContent;
+  }, [streamingContent]);
+
   useWsSubscription('chat.done', (msg) => {
     if (msg.conversationId !== id) return;
-    setStreamingContent((prev) => {
-      if (prev == null) return null;
-      setPersisted((curr) => [
+    const finalContent = streamingRef.current;
+    if (finalContent == null) return;
+    setPersisted((curr) => {
+      if (curr.some((m) => m.id === msg.messageId)) return curr;
+      return [
         ...curr,
         {
           id: msg.messageId,
           conversationId: id,
           role: 'ASSISTANT',
-          content: prev,
+          content: finalContent,
           promptSnapshot: null,
           createdAt: new Date().toISOString(),
           tokenCount: msg.usage?.tokens ?? null,
           latencyMs: msg.usage?.latencyMs ?? null,
         },
-      ]);
-      return null;
+      ];
     });
+    setStreamingContent(null);
   });
 
   useWsSubscription('chat.error', (msg) => {
