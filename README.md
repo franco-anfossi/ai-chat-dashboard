@@ -117,7 +117,7 @@ const { status, user, token, login, logout } = useAuth();
 
 - `status`: `'loading' | 'unauthed' | 'authed' | 'error'`
 - `login(email, password)` throws `ApiError` on failure
-- `logout()` closes the WebSocket, clears the token, and navigates to `/login`
+- `logout()` fires `POST /api/auth/logout`, clears the token, and flips `status` to `unauthed`. The WebSocket closes as a side effect of `WsProvider`'s auth-driven lifecycle effect, and `ProtectedLayout` redirects to `/login` on the next render.
 - 401 from any `lib/api.ts` call triggers a centralized logout
 
 Token is stored in `localStorage['ai-chat.token']`. This accepts an XSS tradeoff in exchange for test simplicity; httpOnly cookies would require a backend session flow outside this sub-project's scope.
@@ -133,8 +133,8 @@ const { status } = useWs();
 - One authenticated socket per session, opened after auth hydration succeeds
 - `useWsSubscription<T>(type, handler)` is generic over `ServerMsg['type']` — handlers receive the narrowed variant
 - Close code 1008 → forced logout
-- Any other unexpected close → exactly one immediate reconnect, then a banner
-- Logout closes the socket cleanly before clearing auth state
+- Any other unexpected close → exactly one immediate reconnect; if that also fails, `status` transitions to `'error'` and stays there. The status is exposed for a future connectivity banner — no banner component is wired in this sub-project.
+- On logout, the auth-driven effect in `WsProvider` runs its cleanup and closes the socket with code `1000` before the next render
 
 ### Routes
 
