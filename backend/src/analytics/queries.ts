@@ -142,7 +142,7 @@ export async function getWorstPrompts(
            AVG(c."rating")::float AS "avgRating",
            COUNT(DISTINCT c.id)::bigint AS uses
     FROM "Message" m
-    JOIN "Conversation" c ON c.id = m."conversationId"
+    JOIN "Conversation" c ON c.id = m."conversationId" AND c."orgId" = ${orgId}
     WHERE m."orgId" = ${orgId}
       AND m.role::text = 'USER'
       AND m."promptSnapshot" IS NOT NULL
