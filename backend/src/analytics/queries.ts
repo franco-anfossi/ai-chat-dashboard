@@ -102,8 +102,12 @@ export async function getRatings(prisma: AnyPrisma): Promise<AnalyticsRatingsRes
 
   return [1, 2, 3, 4, 5].map((rating) => {
     const count = byRating.get(rating) ?? 0;
-    return { rating, count, percent: total === 0 ? 0 : (count / total) * 100 };
+    return { rating, count, percent: total === 0 ? 0 : roundPct((count / total) * 100) };
   });
+}
+
+function roundPct(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 const CHANNELS: Channel[] = ['WEB', 'WHATSAPP', 'INSTAGRAM'];
@@ -123,7 +127,7 @@ export async function getChannels(prisma: AnyPrisma): Promise<AnalyticsChannelsR
 
   return CHANNELS.map((channel) => {
     const count = byChannel.get(channel) ?? 0;
-    return { channel, count, percent: total === 0 ? 0 : (count / total) * 100 };
+    return { channel, count, percent: total === 0 ? 0 : roundPct((count / total) * 100) };
   });
 }
 
