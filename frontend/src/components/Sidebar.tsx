@@ -26,7 +26,7 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-export function Sidebar() {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { user, logout } = useAuth();
   return (
     <aside className="flex h-full flex-col border-r bg-background">
@@ -40,6 +40,7 @@ export function Sidebar() {
           <NavLink
             key={to}
             to={to}
+            onClick={onNavigate}
             className={({ isActive }) =>
               cn(
                 'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',

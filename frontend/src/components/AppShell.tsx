@@ -22,7 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Button>
             </SheetTrigger>
             <SheetContent side="left" className="w-[260px] p-0">
-              <Sidebar />
+              <Sidebar onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
           <span className="text-sm font-semibold">AI Chat</span>
